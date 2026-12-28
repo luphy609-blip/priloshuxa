@@ -1,5 +1,5 @@
-const CACHE = 'prilozhuha-v10-calendar-icon';
-const FILES = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
+const CACHE = 'prilozhuha-v11-today';
+const FILES = ['./', './index.html', './manifest.webmanifest', './icon.svg', './styles.css', './storage.js', './app.js'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(FILES)));
@@ -8,7 +8,7 @@ self.addEventListener('install', event => {
 
 self.addEventListener('activate', event => {
   event.waitUntil(
-    caches.keys().then(keys => Promise.all(keys.filter(key => key !== CACHE).map(key => caches.delete(key))))
+    caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith('prilozhuha-') && key !== CACHE).map(key => caches.delete(key))))
   );
   self.clients.claim();
 });
@@ -33,3 +33,4 @@ self.addEventListener('fetch', event => {
     return response;
   })());
 });
+

@@ -1,5 +1,5 @@
 {
-  "name":"Приложуха MVP",
+  "name":"Приложуха",
   "short_name":"Приложуха",
   "start_url":"./",
   "display":"standalone",
@@ -10,3 +10,4 @@
     {"src":"./icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}
   ]
 }
+
