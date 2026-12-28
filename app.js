@@ -11,6 +11,7 @@ function orderedTasks() {
 function matchesTask({ task }) {
   const today = localDateKey(new Date());
   if (!taskFilter.value) return true;
+  if (taskFilter.value === 'subs') return taskSubtasks(task).length > 0;
   if (taskDone(task)) return taskFilter.value === 'done';
   if (!task.dueDate) return taskFilter.value === 'open';
   if (task.dueDate === today) return taskFilter.value === 'today';
@@ -30,7 +31,38 @@ function renderHistory() {
     '<div class="empty-state">' + (ledgerSearch.value ? 'Ничего не найдено' : 'Операций пока нет') + '</div>';
 }
 
+function openTaskGroup(filter) {
+  taskFilter.value = filter;
+  render();
+  show('tasks');
+}
+
+function updateDial(id, value, total, percent = false) {
+  const ratio = total ? Math.min(1, Math.max(0, value / total)) : 0;
+  const text = document.getElementById(id + 'Value');
+  text.textContent = total ? (percent ? Math.round(ratio * 100) + '%' : value + '/' + total) : '—';
+  text.className = text.textContent.length > 6 ? 'compact' : '';
+  const arc = document.getElementById(id + 'Arc');
+  arc.style.strokeDashoffset = String(100 - ratio * 100);
+  arc.style.opacity = ratio ? '1' : '0';
+}
+
+function renderOverview() {
+  const done = data.tasks.filter(taskDone).length;
+  const subs = data.tasks.flatMap(taskSubtasks);
+  const target = data.goals.reduce((sum, g) => sum + Number(g.price), 0);
+  const saved = data.goals.reduce((sum, g) => sum + Math.min(Number(g.price), Number(g.saved) || 0), 0);
+  updateDial('tasks', done, data.tasks.length);
+  updateDial('subs', subs.filter(subtaskDone).length, subs.length);
+  updateDial('goals', saved, target, true);
+  const note = data.notes[0];
+  latestNote.innerHTML = note
+    ? `<button class="preview" onclick="openNote(0)"><strong>${esc(note.title)}</strong><span>${esc(note.body)}</span></button>`
+    : '<button class="inline" onclick="openNote()">Написать заметку</button>';
+}
+
 function render() {
+  renderOverview();
   homeTasks.innerHTML = orderedTasks()
     .slice(0, 3)
     .map(({ task: t, index: i }) => {
@@ -42,10 +74,8 @@ function render() {
     })
     .join('');
   if (!data.tasks.length)
-    homeTasks.innerHTML = '<div class="empty-state">Добавь первую задачу кнопкой выше</div>';
-  const completed = data.tasks.filter(taskDone).length;
-  taskCount.textContent = completed + ' из ' + data.tasks.length;
-  completionBar.style.width = (data.tasks.length ? (completed / data.tasks.length) * 100 : 0) + '%';
+    homeTasks.innerHTML =
+      '<div class="empty-state"><button class="inline" onclick="event.stopPropagation();addTask(localDateKey(new Date()))">Запланировать дело</button></div>';
   taskList.innerHTML = orderedTasks()
     .filter(matchesTask)
     .map(({ task: t, index: i }) => {
@@ -53,20 +83,22 @@ function render() {
         done = taskDone(t),
         subs = taskSubtasks(t),
         due = taskDue(t);
-      return `<div class="task-entry ${done ? 'completed' : ''}" data-i="${i}"><div class="task-main"><div class="task-body"><div class="task-name">${esc(text)}</div>${due ? `<div class="task-meta ${due.overdue ? 'overdue' : ''}">${due.label}</div>` : ''}${subs.length ? `<div class="task-meta">${subs.filter(subtaskDone).length} из ${subs.length} подзадач</div>` : ''}</div><span class="task-actions"><button class="action delete" aria-label="Удалить задачу" onclick="removeTask(${i})">×</button><button class="action done" aria-label="Изменить выполнение" onclick="doneTask(${i})">✓</button><button class="action edit" aria-label="Изменить название" onclick="editTask(${i})">⌕</button></span></div>${subs.length ? `<div class="subtasks">${subs.map((s, j) => `<button class="subtask-row" aria-pressed="${subtaskDone(s)}" onclick="toggleSubtask(${i},${j})"><span class="subtask-check ${subtaskDone(s) ? 'checked' : ''}">${subtaskDone(s) ? '✓' : ''}</span><span class="subtask-text ${subtaskDone(s) ? 'checked' : ''}">${esc(subtaskText(s))}</span></button>`).join('')}</div>` : ''}<button class="subtask-add" onclick="addSubtask(${i})">＋ Добавить подзадачу</button></div>`;
+      return `<div class="task-entry ${done ? 'completed' : ''}" data-i="${i}"><div class="task-main"><button class="task-toggle" aria-pressed="${done}" aria-label="Изменить выполнение: ${esc(text)}" onclick="doneTask(${i})"></button><div class="task-body"><div class="task-name">${esc(text)}</div>${due ? `<div class="task-meta ${due.overdue ? 'overdue' : ''}">${due.label}</div>` : ''}${subs.length ? `<div class="task-meta">${subs.filter(subtaskDone).length} из ${subs.length} подзадач</div>` : ''}</div><span class="task-actions"><button class="action edit" aria-label="Изменить задачу" onclick="editTask(${i})"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4H6Q3 4 3 7v11q0 3 3 3h11q3 0 3-3v-6M9 15l1-4 9-9 3 3-9 9Z"/></svg></button><button class="action delete" aria-label="Удалить задачу" onclick="removeTask(${i})"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M5 7l1 14h12l1-14M9 7V4h6v3"/></svg></button></span></div>${subs.length ? `<div class="subtasks">${subs.map((s, j) => `<button class="subtask-row" aria-pressed="${subtaskDone(s)}" onclick="toggleSubtask(${i},${j})"><span class="subtask-check ${subtaskDone(s) ? 'checked' : ''}">${subtaskDone(s) ? '✓' : ''}</span><span class="subtask-text ${subtaskDone(s) ? 'checked' : ''}">${esc(subtaskText(s))}</span></button>`).join('')}</div>` : ''}<button class="subtask-add" onclick="addSubtask(${i})">＋ Добавить подзадачу</button></div>`;
     })
     .join('');
   if (!taskList.innerHTML) taskList.innerHTML = '<div class="empty-state">Здесь пока нет задач</div>';
-  goals.innerHTML = data.goals
-    .slice(0, 1)
-    .map((g, i) => {
-      let price = Number(g.price) || 0,
-        saved = Number(g.saved) || 0,
-        pct = price ? Math.min(100, (saved / price) * 100) : 0,
-        complete = price > 0 && saved >= price;
-      return `<div class="${complete ? 'goal-complete' : ''}"><div class="goal-name-row"><div class="goal">${complete ? '✓' : '•'} ${esc(g.name)}</div><button class="goal-delete" aria-label="Удалить цель: ${esc(g.name)}" onclick="deleteGoal(${i})"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6m4-6v6M5 7l1 14h12l1-14M9 7V4h6v3"/></svg></button></div><div class="goal-money">${fmt(saved)} / ${fmt(price)} ₽${complete ? ' · достигнута' : ''}</div><div class="progress"><div class="progress-fill" style="width:${pct}%"></div></div></div>`;
-    })
-    .join('');
+  const goal = data.goals[0];
+  if (goal) {
+    const saved = Number(goal.saved) || 0;
+    const percent = Math.min(100, Math.round((100 * saved) / goal.price));
+    goals.innerHTML = `<button class="goal-summary" onclick="show('finance')"><span>${esc(goal.name)}</span><b>${percent}%</b></button>
+      <div class="progress"><div class="progress-fill" style="width:${percent}%"></div></div>
+      <div class="goal-money">${fmt(saved)} из ${fmt(goal.price)} ₽</div>
+      <div class="goal-row"><button class="inline" onclick="openGoalMovement(0,'deposit')">Пополнить</button>
+      <button class="inline" onclick="show('finance')">Все цели</button></div>`;
+  } else {
+    goals.innerHTML = '<button class="inline" onclick="openGoal()">Создать цель</button>';
+  }
   const balance = getBalance();
   balanceAmount.textContent = `${balance < 0 ? '−' : ''}${fmt(Math.abs(balance))} ₽`;
   financeGoals.innerHTML =
@@ -189,12 +221,13 @@ function renderChart() {
         ? `Последний расход уменьшил баланс на ${chartTrend.textContent.slice(2)}`
         : 'За период нет изменений баланса',
   );
+  chartTrend.hidden = !data.operations.length;
   if (!data.operations.length) {
     chartSeries = [];
     svg.setAttribute('aria-label', `Операций пока нет. Общий баланс ${fmt(total)} рублей.`);
     svg.innerHTML =
-      '<line class="chart-grid" x1="18" y1="94" x2="302" y2="94"/><text class="chart-empty" x="160" y="54" text-anchor="middle">Добавь доход или расход</text><text class="chart-axis" x="160" y="70" text-anchor="middle">здесь появится динамика баланса</text>';
-    chartDetail.textContent = 'Баланс сейчас: 0 ₽ · Пока нет операций.';
+      '<line class="chart-grid" x1="18" y1="94" x2="302" y2="94"/><text class="chart-empty" x="160" y="54" text-anchor="middle">Добавь доход или расход</text><text class="chart-axis" x="160" y="70" text-anchor="middle">чтобы увидеть динамику баланса</text>';
+    chartDetail.textContent = '';
     return;
   }
   const startTime = period.start
@@ -271,7 +304,7 @@ function renderChart() {
     'aria-label',
     `Изменение баланса за период «${period.label}» по ${ordered.length} операциям. Текущий баланс ${fmt(total)} рублей.`,
   );
-  svg.innerHTML = `${grid}<line id="chartCrosshair" class="chart-crosshair" x1="${right}" y1="${top}" x2="${right}" y2="${bottom}" visibility="hidden"/><path class="chart-line" d="${path}"/>${marks}<text class="chart-axis" x="${left}" y="111" text-anchor="start">${esc(firstLabel)}</text><text class="chart-axis" x="${right}" y="111" text-anchor="end">${esc(lastLabel)}</text>`;
+  svg.innerHTML = `${grid}<line id="chartCrosshair" class="chart-crosshair" x1="${right}" y1="${top}" x2="${right}" y2="${bottom}" visibility="hidden"/><defs><linearGradient id="wash" x1="0" x2="0" y1="0" y2="1"><stop stop-color="var(--blue)" stop-opacity=".22"/><stop offset="1" stop-color="var(--blue)" stop-opacity="0"/></linearGradient></defs><path fill="url(#wash)" d="${path} L302 94 H18 Z"/><path class="chart-line" d="${path}"/>${marks}<text class="chart-axis" x="${left}" y="111" text-anchor="start">${esc(firstLabel)}</text><text class="chart-axis" x="${right}" y="111" text-anchor="end">${esc(lastLabel)}</text>`;
   svg.querySelectorAll('.chart-point').forEach((point) => {
     const select = () => showChartPoint(Number(point.dataset.index));
     point.addEventListener('click', select);
@@ -335,7 +368,7 @@ function goalCard(g, i) {
           ? 'Срок прошёл'
           : `Откладывай ${fmt(daily)} ₽ в день`
         : `Осталось ${fmt(remaining)} ₽`;
-  return `<div class="finance-goal ${complete ? 'finance-goal-complete' : ''}"><div class="finance-goal-heading"><span class="finance-goal-emoji">${esc(g.icon || '🎯')}</span><div class="finance-goal-name">${esc(g.name)}<div class="finance-goal-date">${dateText}</div></div><strong>${Math.round(pct)}%</strong><button class="goal-delete" aria-label="Удалить цель: ${esc(g.name)}" onclick="deleteGoal(${i})"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6m4-6v6M5 7l1 14h12l1-14M9 7V4h6v3"/></svg></button></div><div class="goal-money">${fmt(saved)} из ${fmt(price)} ₽ · осталось ${fmt(remaining)} ₽</div><div class="progress"><div class="progress-fill" style="width:${pct}%"></div></div><div class="daily-saving">${savingText}</div><div class="goal-tools">${complete ? '' : `<button class="deposit-button" onclick="openGoalMovement(${i},'deposit')">＋ Отложить</button>`}<button class="withdraw-button" onclick="openGoalMovement(${i},'withdraw')">↗ Вернуть в баланс</button></div></div>`;
+  return `<div class="finance-goal ${complete ? 'finance-goal-complete' : ''}"><div class="finance-goal-heading"><span class="finance-goal-emoji">${esc(g.icon || '🎯')}</span><div class="finance-goal-name">${esc(g.name)}<div class="finance-goal-date">${dateText}</div></div><strong>${Math.round(pct)}%</strong><button class="goal-delete" aria-label="Удалить цель: ${esc(g.name)}" onclick="deleteGoal(${i})"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6m4-6v6M5 7l1 14h12l1-14M9 7V4h6v3"/></svg></button></div><div class="goal-money">${fmt(saved)} из ${fmt(price)} ₽</div><div class="progress"><div class="progress-fill" style="width:${pct}%"></div></div><div class="daily-saving">${savingText}</div><div class="goal-tools">${complete ? '' : `<button class="deposit-button" onclick="openGoalMovement(${i},'deposit')">＋ Отложить</button>`}<button class="withdraw-button" onclick="openGoalMovement(${i},'withdraw')">↗ Вернуть в баланс</button></div></div>`;
 }
 function deleteGoal(index) {
   const goal = data.goals[index];
@@ -360,7 +393,12 @@ function deleteGoal(index) {
   toast('Цель удалена');
 }
 function operationCard(o) {
-  return `<div class="finance-operation"><span class="operation-icon">${esc(o.icon || (o.type === 'minus' ? '🛍️' : '💵'))}</span><div class="operation-info"><div class="operation-name">${esc(o.name || 'Операция')}</div><div class="operation-category">${esc(o.category || 'Без категории')}</div></div><div class="operation-amount ${o.type === 'minus' ? 'minus' : 'plus'}">${o.type === 'minus' ? '−' : '+'}${fmt(o.amount)} ₽</div></div>`;
+  const marker =
+    o.type === 'minus'
+      ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M7 18h11V7"/></svg>'
+      : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg>';
+  const symbol = !o.icon || ['💵', '🛍️'].includes(o.icon) ? marker : esc(o.icon);
+  return `<div class="finance-operation"><span aria-hidden="true" class="operation-icon ${o.type === 'minus' ? 'minus' : 'plus'}">${symbol}</span><div class="operation-info"><div class="operation-name">${esc(o.name || 'Операция')}</div><div class="operation-category">${esc(o.category || 'Без категории')}</div></div><div class="operation-amount ${o.type === 'minus' ? 'minus' : 'plus'}">${o.type === 'minus' ? '−' : '+'}${fmt(o.amount)} ₽</div></div>`;
 }
 function moveNavDrop() {
   const nav = document.querySelector('.bottom'),
@@ -440,6 +478,10 @@ function initNavDrag() {
   );
 }
 function show(id, instant = false) {
+  if (instant && id === 'tasks' && taskFilter.value) {
+    taskFilter.value = '';
+    render();
+  }
   const target = document.getElementById(id);
   if (!target) return;
   document.querySelectorAll('.screen').forEach((screen) => {
@@ -459,6 +501,7 @@ function show(id, instant = false) {
     void drop.offsetWidth;
     requestAnimationFrame(() => drop.classList.remove('instant'));
   }
+  if (id === 'home') paintHorizon();
   window.scrollTo(0, 0);
 }
 function openGoal() {
@@ -594,9 +637,10 @@ function applyProfile() {
     profileSettings.theme === 'dark' ? '#000000' : profileSettings.theme === 'glass' ? '#DCE7F5' : '#F2F2F7';
   document.getElementById('profileName').textContent = profileSettings.nickname;
   document.getElementById('profileButton').textContent = profileInitial();
+  paintHorizon();
 }
 function openProfile() {
-  modalContent.innerHTML = `<h3>Настройки профиля</h3><div class="profile-summary"><div class="profile-avatar">${esc(profileInitial())}</div><div><div class="profile-nickname">${esc(profileSettings.nickname)}</div><div class="profile-note">Твой личный профиль</div></div></div><form id="profileForm" onsubmit="event.preventDefault();saveProfile()"><div class="field"><label for="profileNickname">Никнейм</label><input id="profileNickname" name="nickname" maxlength="32" required autocomplete="nickname" value="${esc(profileSettings.nickname)}" placeholder="Как тебя называть?"></div><fieldset class="theme-options"><legend>Тема приложения</legend><div class="theme-choices"><label class="theme-choice"><input type="radio" name="profileTheme" value="light" ${profileSettings.theme === 'light' ? 'checked' : ''}>Светлая</label><label class="theme-choice"><input type="radio" name="profileTheme" value="dark" ${profileSettings.theme === 'dark' ? 'checked' : ''}>Тёмная</label><label class="theme-choice"><input type="radio" name="profileTheme" value="glass" ${profileSettings.theme === 'glass' ? 'checked' : ''}> ✨ Жидкое стекло</label></div></fieldset><p class="profile-note">Данные хранятся на этом устройстве. Сохрани копию, чтобы перенести их или восстановить.</p><div class="field"><button type="button" class="backup-button" onclick="exportData()">↓ Скачать копию данных</button><label class="backup-import" for="backupFile">↑ Восстановить из файла</label><input id="backupFile" type="file" accept=".json,application/json" onchange="importData(this)" hidden><button type="button" class="backup-button" onclick="undoImport()">Вернуть данные до импорта</button></div><div class="modal-actions"><button type="button" class="cancel" onclick="closeModal()">Отмена</button><button type="submit" class="save">Сохранить</button></div></form>`;
+  modalContent.innerHTML = `<h3>Настройки профиля</h3><div class="profile-summary"><div class="profile-avatar">${esc(profileInitial())}</div><div><div class="profile-nickname">${esc(profileSettings.nickname)}</div><div class="profile-note">На этом устройстве</div></div></div><form id="profileForm" onsubmit="event.preventDefault();saveProfile()"><div class="field"><label for="profileNickname">Никнейм</label><input id="profileNickname" name="nickname" maxlength="32" required autocomplete="nickname" value="${esc(profileSettings.nickname)}" placeholder="Как тебя называть?"></div><fieldset class="theme-options"><legend>Тема приложения</legend><div class="theme-choices"><label class="theme-choice"><input type="radio" name="profileTheme" value="light" ${profileSettings.theme === 'light' ? 'checked' : ''}>Светлая</label><label class="theme-choice"><input type="radio" name="profileTheme" value="dark" ${profileSettings.theme === 'dark' ? 'checked' : ''}>Тёмная</label><label class="theme-choice"><input type="radio" name="profileTheme" value="glass" ${profileSettings.theme === 'glass' ? 'checked' : ''}> Стекло</label></div></fieldset><p class="profile-note">Данные хранятся на этом устройстве. Сохрани копию, чтобы перенести их или восстановить.</p><div class="field"><button type="button" class="backup-button" onclick="exportData()">↓ Скачать копию данных</button><button class="backup-import" type="button" onclick="document.getElementById('backupFile').click()">↑ Восстановить из файла</button><input id="backupFile" type="file" accept=".json,application/json" onchange="importData(this)" hidden><button type="button" class="backup-button" onclick="undoImport()">Вернуть данные до импорта</button></div><div class="modal-actions"><button type="button" class="cancel" onclick="closeModal()">Отмена</button><button type="submit" class="save">Сохранить</button></div></form>`;
   openSheet();
 }
 function saveProfile() {
@@ -628,6 +672,12 @@ function openSheet() {
   const app = document.querySelector('.app');
   if (app) app.inert = true;
   modalContent.scrollTop = 0;
+  document.getElementById('toast').classList.remove('show');
+  modalContent.querySelectorAll?.('.field').forEach((field) => {
+    const label = field.querySelector('label');
+    const control = field.querySelector('input,select,textarea');
+    if (label && !label.htmlFor && control?.id) label.htmlFor = control.id;
+  });
   clearTimeout(window.sheetCloseTimer);
   modal.classList.remove('closing');
   modal.classList.add('show');
@@ -902,6 +952,8 @@ function renderInsights() {
   const expense = data.operations
     .filter((op) => op.type === 'minus')
     .reduce((sum, op) => sum + (Number(op.amount) || 0), 0);
+  flowBar.style.width = (income + expense ? (income / (income + expense)) * 100 : 0) + '%';
+  flowBar.parentElement?.toggleAttribute('hidden', income + expense === 0);
   insightBalance.textContent = `${fmt(income - expense)} ₽`;
   insightIncome.textContent = `+${fmt(income)} ₽`;
   insightExpense.textContent = `−${fmt(expense)} ₽`;
@@ -915,7 +967,7 @@ function renderNotes() {
     data.notes
       .map((note, i) =>
         matchesSearch(noteSearch, note.title, note.body)
-          ? `<article class="card note-card"><div class="note-heading"><h2>${esc(note.title)}</h2><div class="note-actions"><button class="action edit" aria-label="Редактировать заметку" onclick="openNote(${i})">✎</button><button class="action delete" aria-label="Удалить заметку" onclick="deleteNote(${i})">×</button></div></div><p>${esc(note.body).replace(/\n/g, '<br>')}</p></article>`
+          ? `<article class="card note-card"><div class="note-heading"><h2>${esc(note.title)}</h2><div class="note-actions"><button class="action edit" aria-label="Редактировать заметку" onclick="openNote(${i})"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4H6Q3 4 3 7v11q0 3 3 3h11q3 0 3-3v-6M9 15l1-4 9-9 3 3-9 9Z"/></svg></button><button class="action delete" aria-label="Удалить заметку" onclick="deleteNote(${i})"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M5 7l1 14h12l1-14M9 7V4h6v3"/></svg></button></div></div><p>${esc(note.body).replace(/\n/g, '<br>')}</p></article>`
           : '',
       )
       .join('') ||
@@ -975,6 +1027,119 @@ function toast(message, undo) {
     undo ? 6500 : 2400,
   );
 }
+
+// The same seed keeps the ridgelines stationary across redraws.
+function paintHorizon() {
+  const canvas = document.getElementById('landscape');
+  if (!canvas?.getContext || !canvas.clientWidth) return;
+  const w = canvas.clientWidth,
+    h = canvas.clientHeight;
+  const theme = document.documentElement.dataset.theme;
+  const scale = Math.min(2, window.devicePixelRatio || 1);
+  const key = [w, h, theme, scale].join('-');
+  if (canvas.dataset.scene === key) return;
+  canvas.dataset.scene = key;
+  canvas.width = w * scale;
+  canvas.height = h * scale;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.scale(scale, scale);
+  let seed = 49;
+  function random() {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  }
+  const dark = theme === 'dark',
+    glass = theme === 'glass';
+  const sky = dark
+    ? ['#111934', '#3a4b83', '#c28aa3', '#202744', '#101319']
+    : glass
+      ? ['#9fc6ec', '#d6e5ff', '#ffe2d9', '#82b0cc', '#e2edfa']
+      : ['#a8c9ec', '#ffdfca', '#ffcb92', '#adcddf', '#f3f5f8'];
+  const gradient = ctx.createLinearGradient(0, 0, 0, h);
+  [0, 0.28, 0.44, 0.7, 1].forEach((stop, i) => gradient.addColorStop(stop, sky[i]));
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, w, h);
+  const x = w > 720 ? 0.5 * w + 0.26 * Math.min(1000, w) : 0.69 * w;
+  const y = h * 0.343;
+  const radius = Math.min(24, w * 0.044);
+  if (dark) {
+    for (let i = 0; i < w / 3; i++) {
+      ctx.fillStyle = 'rgba(255,255,255,' + random() * 0.72 + ')';
+      ctx.fillRect(random() * w, random() * h * 0.38, 1.3, 1.3);
+    }
+  }
+  const glow = ctx.createRadialGradient(x, y, 0, x, y, 160);
+  glow.addColorStop(0, dark ? '#ffdeef60' : '#fffad3');
+  glow.addColorStop(1, dark ? '#fdeaff00' : '#ffce8800');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = dark ? '#fff5fb' : '#fffef1';
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, Math.PI * 2);
+  ctx.fill();
+  const colors = dark
+    ? ['#766599', '#564e82', '#373c68', '#222d50', '#16213a']
+    : ['#d3a6a2', '#b3a5bb', '#879aba', '#587e9d', '#325a78'];
+  const ridges = [
+    [0.33, 0.37, 0.31, 0.36, 0.33, 0.41, 0.38, 0.43, 0.39, 0.43, 0.34, 0.38, 0.3],
+    [0.36, 0.39, 0.43, 0.4, 0.45, 0.43, 0.47, 0.45, 0.44, 0.39, 0.42, 0.37, 0.35],
+    [0.39, 0.435, 0.42, 0.455, 0.48, 0.51, 0.47, 0.49, 0.48, 0.445, 0.425, 0.43, 0.37],
+    [0.45, 0.46, 0.49, 0.485, 0.52, 0.535, 0.55, 0.565, 0.52, 0.49, 0.47, 0.45, 0.43],
+    [0.48, 0.52, 0.54, 0.56, 0.58, 0.61, 0.62, 0.59, 0.56, 0.56, 0.52, 0.5, 0.46],
+  ];
+  function fir(px, py, size) {
+    ctx.beginPath();
+    ctx.moveTo(px, py - size);
+    for (let tier = 1; tier < 7; tier++) {
+      const spread = size * tier * 0.032,
+        base = py - size + (tier * size) / 6;
+      ctx.lineTo(px + spread, base);
+      ctx.lineTo(px + spread * 0.42, base - 1);
+    }
+    for (let tier = 6; tier > 0; tier--) {
+      const spread = size * tier * 0.032,
+        base = py - size + (tier * size) / 6;
+      ctx.lineTo(px - spread, base);
+      ctx.lineTo(px - spread * 0.42, base - 1);
+    }
+    ctx.fill();
+  }
+  ridges.forEach((points, layer) => {
+    ctx.fillStyle = colors[layer];
+    ctx.beginPath();
+    ctx.moveTo(0, h);
+    const heights = [];
+    let noise = 0;
+    for (let px = 0; px < w; px++) {
+      const t = (px / w) * (points.length - 1),
+        i = Math.floor(t);
+      noise = noise * 0.92 + (random() - 0.5) * 2;
+      const py =
+        (points[i] + (points[i + 1] - points[i]) * (t - i)) * h + noise + 1.4 * Math.sin(px * 0.14 + layer);
+      heights.push(py);
+      ctx.lineTo(px, py);
+    }
+    ctx.lineTo(w, h);
+    ctx.closePath();
+    ctx.fill();
+    if (layer >= 3) {
+      for (let px = 0; px < w; px += 1 + Math.floor(random() * 3)) {
+        const height =
+          layer === 3 ? 3 + random() * 5 : 6 + random() * (8 + Math.pow(Math.abs(px / w - 0.5) * 2, 4) * 38);
+        fir(px, heights[px] + 3, height);
+      }
+    }
+  });
+  const mist = ctx.createLinearGradient(0, h * 0.415, 0, h * 0.88);
+  mist.addColorStop(0, sky[4] + '00');
+  mist.addColorStop(0.38, sky[4] + 'ab');
+  mist.addColorStop(0.75, sky[4] + 'fa');
+  mist.addColorStop(1, sky[4]);
+  ctx.fillStyle = mist;
+  ctx.fillRect(0, 0, w, h);
+}
+
 // Start application
 modal.addEventListener('click', (event) => {
   if (event.target === modal) closeModal();
@@ -987,6 +1152,7 @@ render();
 show('home');
 initNavDrag();
 window.addEventListener('resize', moveNavDrop);
+window.addEventListener('resize', paintHorizon);
 if ('ResizeObserver' in window) new ResizeObserver(moveNavDrop).observe(document.querySelector('.bottom'));
 todayDate.textContent = new Intl.DateTimeFormat('ru-RU', {
   weekday: 'long',

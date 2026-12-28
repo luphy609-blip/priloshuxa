@@ -4,16 +4,16 @@ const fs = require('node:fs'),
 const html = fs
   .readFileSync('index.html', 'utf8')
   .replace(
-    '<link rel="stylesheet" href="./styles.css">',
+    '<link rel="stylesheet" href="./styles.css?v=12">',
     () => '<style>' + fs.readFileSync('styles.css', 'utf8') + '</style>',
   )
   .replace(
-    /<script src="\.\/(storage|app)\.js"><\/script>/g,
+    /<script src="\.\/(storage|app)\.js(?:\?v=\d+)?"><\/script>/g,
     (_, name) => '<script>' + fs.readFileSync(name + '.js', 'utf8') + '</script>',
   );
 const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
-assert.match(html, /\.notes-list \.card\.empty-state\{[^}]*padding:20px 22px/);
-assert.match(html, /:root\[data-theme="glass"\] \.bottom \.nav\.active\{[^}]*box-shadow:none!important/);
+assert.match(html, /id="tasksArc"/);
+assert.match(html, /prefers-reduced-motion/);
 assert.match(html, /class="tasks-card home-task-card"[^>]*onclick="show\('tasks',true\)"/);
 const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
 const store = new Map([['prilozhuhaData', JSON.stringify({ tasks: ['Старая задача'] })]]);
@@ -137,6 +137,7 @@ assert.match(
 );
 c.doneTask(0);
 assert.equal(data.tasks[0].done, true);
+assert.equal(e.tasksValue.textContent, '1/1');
 assert.match(e.homeTasks.innerHTML, /aria-pressed="true"/);
 c.doneTask(0);
 c.show('tasks', true);
@@ -274,3 +275,4 @@ assert.doesNotMatch(fresh.e.taskList.innerHTML, /Старая/);
 fresh.c.undoImport();
 assert.equal(vm.runInContext('data.tasks.length', fresh.c), 0);
 console.log('PASS: filters, dates, backup validation, rollback, migration, decimal input');
+

@@ -4,11 +4,11 @@ const fs = require('node:fs'),
 const html = fs
     .readFileSync('index.html', 'utf8')
     .replace(
-      '<link rel="stylesheet" href="./styles.css">',
+      '<link rel="stylesheet" href="./styles.css?v=12">',
       () => '<style>' + fs.readFileSync('styles.css', 'utf8') + '</style>',
     )
     .replace(
-      /<script src="\.\/(storage|app)\.js"><\/script>/g,
+      /<script src="\.\/(storage|app)\.js(?:\?v=\d+)?"><\/script>/g,
       (_, name) => '<script>' + fs.readFileSync(name + '.js', 'utf8') + '</script>',
     ),
   scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
@@ -74,3 +74,4 @@ assert.equal(boot(true).context.profileSettings.theme, 'dark');
 console.log(
   'PASS: script syntax, nickname, escaping, theme switching, reload persistence, empty name, corrupt settings, app data preserved',
 );
+

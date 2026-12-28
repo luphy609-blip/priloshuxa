@@ -1,4 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
-  <rect width="192" height="192" rx="44" fill="#007AFF"/>
-  <path d="M48 98 83 131 147 63" fill="none" stroke="#FFFFFF" stroke-linecap="round" stroke-linejoin="round" stroke-width="16"/>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#132953"/><stop offset=".74" stop-color="#7385c2"/><stop offset="1" stop-color="#edb8ac"/>
+    </linearGradient>
+    <clipPath id="frame"><rect width="192" height="192" rx="43"/></clipPath>
+  </defs>
+  <g clip-path="url(#frame)">
+    <rect width="192" height="192" fill="url(#sky)"/>
+    <circle cx="128" cy="57" r="20" fill="#ffebce"/>
+    <path d="M0 81 53 130 87 108 122 131 192 72V192H0" fill="#1e3c70"/>
+    <path d="M0 149 42 129 72 149 138 107 192 132V192H0" fill="#132449"/>
+    <path d="m43 94 36 36 67-66" stroke="white" fill="none" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
 </svg>
